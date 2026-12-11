@@ -21,6 +21,9 @@ class DashboardCard extends HTMLElement {
   setConfig(config) {
     const buttonConfig = structuredClone(BUTTON_CONFIG);
     applyEntityOverrides(buttonConfig.variables.entitaeten, config.entitaeten);
+    for (const key of Object.keys(HEATING_OFFSET_LABELS)) {
+      buttonConfig.variables[key] = getHeatingOffset(config, key);
+    }
     configureExtras(buttonConfig, config);
     this._buttonConfig = buttonConfig;
     this._configureButtonCard();
@@ -87,6 +90,19 @@ class DashboardCard extends HTMLElement {
 
 function isMapping(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+const HEATING_OFFSET_LABELS = {
+  heizkreis_vorlauf_offset: "Vorlauf-Offset (°C)",
+  heizkreis_ruecklauf_offset: "Rücklauf-Offset (°C)",
+};
+
+function getHeatingOffset(config, key) {
+  const offset = config[key] ?? 0;
+  if (!Number.isFinite(offset)) {
+    throw new Error(`„${key}“ muss eine endliche Zahl in °C sein.`);
+  }
+  return offset;
 }
 
 function applyEntityOverrides(entities, overrides) {
@@ -301,11 +317,22 @@ class DashboardCardEditor extends HTMLElement {
                 </div>
               </fieldset>
             `).join("")}
+            ${group === "heizkreis" ? `
+              <fieldset>
+                <legend>Temperaturkorrektur</legend>
+                <div class="fields">
+                  ${Object.entries(HEATING_OFFSET_LABELS).map(([key, name]) => `
+                    <label>${name}<input name="${key}" data-offset inputmode="decimal" placeholder="0" autocomplete="off"></label>
+                  `).join("")}
+                </div>
+              </fieldset>
+            ` : ""}
           </div>
         </details>
       `).join("")}
     `;
-    this._inputs = [...root.querySelectorAll("input")];
+    this._inputs = [...root.querySelectorAll("input[list]")];
+    this._offsetInputs = [...root.querySelectorAll("input[data-offset]")];
     this._lists = new Map();
     this._suggestionSignatures = new Map();
     for (const input of this._inputs) {
@@ -318,6 +345,10 @@ class DashboardCardEditor extends HTMLElement {
         this._lists.set(domain, list);
       }
       input.addEventListener("change", () => this._changeEntity(input));
+    }
+    for (const input of this._offsetInputs) {
+      input.addEventListener("input", () => input.setCustomValidity(""));
+      input.addEventListener("change", () => this._changeHeatingOffset(input));
     }
   }
 
@@ -353,6 +384,13 @@ class DashboardCardEditor extends HTMLElement {
       const value = config.entitaeten?.[input.dataset.group]?.[input.name] ?? "";
       if (input.value !== value) input.value = value;
     }
+    for (const input of this._offsetInputs) {
+      const value = config[input.name] == null ? "" : String(getHeatingOffset(config, input.name));
+      if (input.value !== value) {
+        input.value = value;
+        input.setCustomValidity("");
+      }
+    }
   }
 
   _changeEntity(input) {
@@ -376,7 +414,27 @@ class DashboardCardEditor extends HTMLElement {
     } else {
       delete entitaeten[group];
     }
-    const config = { ...this._config, entitaeten };
+    this._updateConfig({ ...this._config, entitaeten });
+  }
+
+  _changeHeatingOffset(input) {
+    const text = input.value.trim();
+    const value = text === "" ? undefined : Number(text.replace(",", "."));
+    const decimal = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
+    const valid = value === undefined || (decimal.test(text) && Number.isFinite(value));
+    input.setCustomValidity(valid ? "" : "Gib einen gültigen Temperatur-Offset ein, z. B. -0,5.");
+    if (!input.reportValidity() || value === (this._config[input.name] ?? undefined)) return;
+
+    const config = { ...this._config };
+    if (value === undefined) {
+      delete config[input.name];
+    } else {
+      config[input.name] = value;
+    }
+    this._updateConfig(config);
+  }
+
+  _updateConfig(config) {
     this.setConfig(config);
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
@@ -697,8 +755,8 @@ const BUTTON_CONFIG = {
       "  return Number(String(raw).replace(',', '.'));",
       "};",
       "const fmt = v => Number.isFinite(v) ? v.toFixed(1).replace('.', ',') : '—';",
-      "const vl = num(ids.heizkreis.vorlauf);",
-      "const rl = num(ids.heizkreis.ruecklauf);",
+      "const vl = num(ids.heizkreis.vorlauf) + variables.heizkreis_vorlauf_offset;",
+      "const rl = num(ids.heizkreis.ruecklauf) + variables.heizkreis_ruecklauf_offset;",
       "const target = num(ids.heizkreis.vorlauf_soll);",
       "const active = states[ids.heizkreis.pumpe]?.state === 'on';",
       "const pumpState = states[ids.heizkreis.pumpe]?.state;",

@@ -27,6 +27,17 @@ Suche in den Feldern nach Anzeigenamen oder Entitäts-ID. Bereits gespeicherte Z
 
 Die Vorlage verwendet Betriebszustände und Sensoren von KEBA KeEnergy. Die Verbrauchs- und Tarifwerte kommen aus den unter `energie` zugeordneten Entitäten. Die Anzeige der Kosten übernimmt das Währungsformat CHF aus der Vorlage.
 
+## Heizkreis-Temperaturen korrigieren
+
+Unter **Karte bearbeiten → Heizkreis → Temperaturkorrektur** kannst du für Vorlauf und Rücklauf je einen Offset in °C eingeben. Die Karte addiert den jeweiligen Wert zur gemessenen Temperatur und zeigt die Differenz (Δ) aus den korrigierten Werten an. Ein leeres Feld entspricht `0 °C`. Die Korrektur gilt für die Anzeige in der Karte.
+
+Im YAML-Editor stehen beide Optionen auf derselben Ebene wie `entitaeten`.
+
+```yaml
+heizkreis_vorlauf_offset: 1.2
+heizkreis_ruecklauf_offset: -0.5
+```
+
 ## Optionale Pop-ups
 
 Ergänze die folgenden Schlüssel auf derselben YAML-Ebene wie `entitaeten`.
