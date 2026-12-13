@@ -38,6 +38,12 @@ heizkreis_vorlauf_offset: 1.2
 heizkreis_ruecklauf_offset: -0.5
 ```
 
+## Wärmeanzeige am Heizkörper
+
+Bei laufender Heizkreispumpe entspricht die Farbe oben der gemessenen Vorlauftemperatur und unten der gemessenen Rücklauftemperatur, jeweils mit den eingestellten Offsets. Die Zwischenfarben schätzt die Karte anhand der Raumtemperatur. Beim Heizen kühlt das Wasser dabei oben stärker ab und nähert sich nach unten der Rücklauftemperatur. Ohne geeigneten Raumtemperaturwert berechnet die Karte einen gleichmäßigen Verlauf zwischen den beiden Messwerten.
+
+Bei ausgeschalteter Pumpe, unbekanntem Pumpenstatus oder fehlendem Vor- oder Rücklaufwert bleiben die Lamellen grau. Vorhandene Messwerte sind in den Temperaturfeldern ablesbar.
+
 ## Optionale Pop-ups
 
 Ergänze die folgenden Schlüssel auf derselben YAML-Ebene wie `entitaeten`.
