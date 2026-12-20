@@ -14,7 +14,11 @@ class DashboardCard extends HTMLElement {
     return {};
   }
 
-  static getConfigElement() {
+  static async getConfigElement() {
+    if (!customElements.get("ha-selector")) {
+      // Der eingebaute Entitäten-Editor lädt die Home-Assistant-Selektoren.
+      await customElements.get("hui-entities-card")?.getConfigElement();
+    }
     return document.createElement(EDITOR_TYPE);
   }
 
@@ -97,6 +101,13 @@ const HEATING_OFFSET_LABELS = {
   heizkreis_ruecklauf_offset: "Rücklauf-Offset (°C)",
 };
 
+const HOUSE_TEMPERATURE_GROUPS = {
+  ug: "Untergeschoss (UG)",
+  eg: "Erdgeschoss (EG)",
+  og: "Obergeschoss (OG)",
+  aussen: "Aussen",
+};
+
 function getHeatingOffset(config, key) {
   const offset = config[key] ?? 0;
   if (!Number.isFinite(offset)) {
@@ -132,11 +143,50 @@ function applyEntityOverrides(entities, overrides) {
   }
 }
 
+function getHouseTemperatureGroups(config) {
+  const groups = config.haus_temperaturen ?? {};
+  if (!isMapping(groups)) {
+    throw new Error("„haus_temperaturen“ muss eine Zuordnung aus Etagen und Sensorlisten sein.");
+  }
+
+  const selectedGroups = {};
+  for (const [group, entities] of Object.entries(groups)) {
+    if (!Object.hasOwn(HOUSE_TEMPERATURE_GROUPS, group)) {
+      throw new Error(`Unbekannte Gruppe für die Haustemperaturen: „${group}“.`);
+    }
+    if (!Array.isArray(entities) || entities.some(entity => typeof entity !== "string" || !/^sensor\.[a-z0-9_]+$/.test(entity))) {
+      throw new Error(`„haus_temperaturen.${group}“ muss eine Liste mit Sensor-Entitäts-IDs sein.`);
+    }
+    if (entities.length) selectedGroups[group] = [...new Set(entities)];
+  }
+  return selectedGroups;
+}
+
+function createHouseTemperatureContent(groups) {
+  const rows = [];
+  const graphs = [];
+  for (const [group, label] of Object.entries(HOUSE_TEMPERATURE_GROUPS)) {
+    const entities = groups[group];
+    if (!entities) continue;
+    rows.push({ type: "section", label }, ...entities);
+    graphs.push({ type: "history-graph", title: label, hours_to_show: 24, entities });
+  }
+
+  if (!graphs.length) return null;
+  return {
+    type: "vertical-stack",
+    cards: [{ type: "entities", show_header_toggle: false, entities: rows }, ...graphs],
+  };
+}
+
 function configureExtras(buttonConfig, config) {
   const fields = buttonConfig.custom_fields;
   const fieldStyles = buttonConfig.styles.custom_fields;
+  const temperatureContent = createHouseTemperatureContent(getHouseTemperatureGroups(config));
 
-  if (config.grafana_url == null) {
+  if (temperatureContent) {
+    fields.control_19.card.tap_action.browser_mod.data.content = temperatureContent;
+  } else if (config.grafana_url == null) {
     delete fields.control_19;
     delete fieldStyles.control_19;
   } else {
@@ -327,12 +377,23 @@ class DashboardCardEditor extends HTMLElement {
                 </div>
               </fieldset>
             ` : ""}
+            ${group === "temperatur" ? `
+              <fieldset>
+                <legend>Temperaturen Haus</legend>
+                <div class="fields">
+                  ${Object.keys(HOUSE_TEMPERATURE_GROUPS).map(key => `
+                    <ha-selector data-temperature-group="${key}"></ha-selector>
+                  `).join("")}
+                </div>
+              </fieldset>
+            ` : ""}
           </div>
         </details>
       `).join("")}
     `;
     this._inputs = [...root.querySelectorAll("input[list]")];
     this._offsetInputs = [...root.querySelectorAll("input[data-offset]")];
+    this._temperaturePickers = [...root.querySelectorAll("ha-selector[data-temperature-group]")];
     this._lists = new Map();
     this._suggestionSignatures = new Map();
     for (const input of this._inputs) {
@@ -350,9 +411,19 @@ class DashboardCardEditor extends HTMLElement {
       input.addEventListener("input", () => input.setCustomValidity(""));
       input.addEventListener("change", () => this._changeHeatingOffset(input));
     }
+    for (const picker of this._temperaturePickers) {
+      const group = picker.dataset.temperatureGroup;
+      picker.label = HOUSE_TEMPERATURE_GROUPS[group];
+      picker.selector = { entity: { multiple: true, reorder: true, filter: [{ domain: "sensor", device_class: "temperature" }] } };
+      picker.addEventListener("value-changed", event => {
+        event.stopPropagation();
+        this._changeHouseTemperatures(group, event.detail.value ?? []);
+      });
+    }
   }
 
   set hass(hass) {
+    for (const picker of this._temperaturePickers) picker.hass = hass;
     const entities = new Map();
     for (const [id, { attributes }] of Object.entries(hass?.states ?? {})) {
       const domain = id.split(".")[0];
@@ -379,6 +450,7 @@ class DashboardCardEditor extends HTMLElement {
 
   setConfig(config) {
     applyEntityOverrides(structuredClone(BUTTON_CONFIG.variables.entitaeten), config.entitaeten);
+    const temperatureGroups = getHouseTemperatureGroups(config);
     this._config = config;
     for (const input of this._inputs) {
       const value = config.entitaeten?.[input.dataset.group]?.[input.name] ?? "";
@@ -389,6 +461,12 @@ class DashboardCardEditor extends HTMLElement {
       if (input.value !== value) {
         input.value = value;
         input.setCustomValidity("");
+      }
+    }
+    for (const picker of this._temperaturePickers) {
+      const entities = temperatureGroups[picker.dataset.temperatureGroup] ?? [];
+      if (picker.value?.length !== entities.length || entities.some((entity, index) => picker.value[index] !== entity)) {
+        picker.value = entities;
       }
     }
   }
@@ -430,6 +508,25 @@ class DashboardCardEditor extends HTMLElement {
       delete config[input.name];
     } else {
       config[input.name] = value;
+    }
+    this._updateConfig(config);
+  }
+
+  _changeHouseTemperatures(group, entities) {
+    const groups = getHouseTemperatureGroups(this._config);
+    const previous = groups[group] ?? [];
+    if (previous.length === entities.length && previous.every((entity, index) => entity === entities[index])) return;
+
+    const config = { ...this._config };
+    if (entities.length) {
+      groups[group] = entities;
+    } else {
+      delete groups[group];
+    }
+    if (Object.keys(groups).length) {
+      config.haus_temperaturen = groups;
+    } else {
+      delete config.haus_temperaturen;
     }
     this._updateConfig(config);
   }
