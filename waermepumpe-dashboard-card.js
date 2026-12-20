@@ -154,10 +154,25 @@ function getHouseTemperatureGroups(config) {
     if (!Object.hasOwn(HOUSE_TEMPERATURE_GROUPS, group)) {
       throw new Error(`Unbekannte Gruppe für die Haustemperaturen: „${group}“.`);
     }
-    if (!Array.isArray(entities) || entities.some(entity => typeof entity !== "string" || !/^sensor\.[a-z0-9_]+$/.test(entity))) {
-      throw new Error(`„haus_temperaturen.${group}“ muss eine Liste mit Sensor-Entitäts-IDs sein.`);
+    if (!Array.isArray(entities)) {
+      throw new Error(`„haus_temperaturen.${group}“ muss eine Liste mit Sensoren sein.`);
     }
-    if (entities.length) selectedGroups[group] = [...new Set(entities)];
+
+    const uniqueSensors = new Map();
+    for (const entry of entities) {
+      const sensor = typeof entry === "string" ? { entity: entry } : entry;
+      if (!isMapping(sensor) || typeof sensor.entity !== "string" || !/^sensor\.[a-z0-9_]+$/.test(sensor.entity)) {
+        throw new Error(`Ungültige Sensor-Entitäts-ID in „haus_temperaturen.${group}“.`);
+      }
+      if (sensor.name != null && typeof sensor.name !== "string") {
+        throw new Error(`Der Anzeigename für „${sensor.entity}“ muss ein Text sein.`);
+      }
+      if (!uniqueSensors.has(sensor.entity)) {
+        const name = sensor.name?.trim();
+        uniqueSensors.set(sensor.entity, name ? { entity: sensor.entity, name } : { entity: sensor.entity });
+      }
+    }
+    if (uniqueSensors.size) selectedGroups[group] = [...uniqueSensors.values()];
   }
   return selectedGroups;
 }
@@ -166,8 +181,9 @@ function createHouseTemperatureContent(groups) {
   const rows = [];
   const graphs = [];
   for (const [group, label] of Object.entries(HOUSE_TEMPERATURE_GROUPS)) {
-    const entities = groups[group];
-    if (!entities) continue;
+    const sensors = groups[group];
+    if (!sensors) continue;
+    const entities = sensors.map(sensor => sensor.name ? sensor : sensor.entity);
     rows.push({ type: "section", label }, ...entities);
     graphs.push({ type: "history-graph", title: label, hours_to_show: 24, entities });
   }
@@ -338,6 +354,8 @@ class DashboardCardEditor extends HTMLElement {
         fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
         legend { padding: 0 0 8px; font-weight: 600; }
         .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
+        .temperature-names:not(:empty) { display: grid; gap: 8px; margin-top: 8px; }
+        .temperature-names span { overflow-wrap: anywhere; }
         label { display: grid; align-content: start; gap: 6px; min-width: 0; }
         input {
           box-sizing: border-box;
@@ -382,7 +400,10 @@ class DashboardCardEditor extends HTMLElement {
                 <legend>Temperaturen Haus</legend>
                 <div class="fields">
                   ${Object.keys(HOUSE_TEMPERATURE_GROUPS).map(key => `
-                    <ha-selector data-temperature-group="${key}"></ha-selector>
+                    <div>
+                      <ha-selector data-temperature-group="${key}"></ha-selector>
+                      <div class="temperature-names"></div>
+                    </div>
                   `).join("")}
                 </div>
               </fieldset>
@@ -423,7 +444,9 @@ class DashboardCardEditor extends HTMLElement {
   }
 
   set hass(hass) {
+    this._hass = hass;
     for (const picker of this._temperaturePickers) picker.hass = hass;
+    this._updateTemperatureNameLabels();
     const entities = new Map();
     for (const [id, { attributes }] of Object.entries(hass?.states ?? {})) {
       const domain = id.split(".")[0];
@@ -464,10 +487,49 @@ class DashboardCardEditor extends HTMLElement {
       }
     }
     for (const picker of this._temperaturePickers) {
-      const entities = temperatureGroups[picker.dataset.temperatureGroup] ?? [];
+      const sensors = temperatureGroups[picker.dataset.temperatureGroup] ?? [];
+      const entities = sensors.map(({ entity }) => entity);
       if (picker.value?.length !== entities.length || entities.some((entity, index) => picker.value[index] !== entity)) {
         picker.value = entities;
       }
+      this._syncTemperatureNameInputs(picker, sensors);
+    }
+    this._updateTemperatureNameLabels();
+  }
+
+  _syncTemperatureNameInputs(picker, sensors) {
+    const fields = picker.parentElement.querySelector(".temperature-names");
+    const sameSensors = fields.children.length === sensors.length &&
+      sensors.every(({ entity }, index) => fields.children[index].dataset.temperatureEntity === entity);
+    if (!sameSensors) {
+      const group = picker.dataset.temperatureGroup;
+      const labels = sensors.map(({ entity }) => {
+        const label = document.createElement("label");
+        label.dataset.temperatureEntity = entity;
+        const input = document.createElement("input");
+        input.placeholder = "Name aus Home Assistant";
+        input.autocomplete = "off";
+        input.addEventListener("change", () => this._changeHouseTemperatureName(group, entity, input));
+        label.append(document.createElement("span"), input);
+        return label;
+      });
+      fields.replaceChildren(...labels);
+    }
+    sensors.forEach(({ name = "" }, index) => {
+      const input = fields.children[index].lastElementChild;
+      if (input.defaultValue !== name) {
+        input.defaultValue = name;
+        input.value = name;
+      }
+    });
+  }
+
+  _updateTemperatureNameLabels() {
+    for (const label of this.shadowRoot.querySelectorAll("[data-temperature-entity]")) {
+      const entity = label.dataset.temperatureEntity;
+      const name = this._hass?.states?.[entity]?.attributes?.friendly_name || entity;
+      const text = `Anzeigename für ${name}`;
+      if (label.firstElementChild.textContent !== text) label.firstElementChild.textContent = text;
     }
   }
 
@@ -513,13 +575,28 @@ class DashboardCardEditor extends HTMLElement {
   }
 
   _changeHouseTemperatures(group, entities) {
-    const groups = getHouseTemperatureGroups(this._config);
-    const previous = groups[group] ?? [];
-    if (previous.length === entities.length && previous.every((entity, index) => entity === entities[index])) return;
+    const previous = getHouseTemperatureGroups(this._config)[group] ?? [];
+    if (previous.length === entities.length && previous.every(({ entity }, index) => entity === entities[index])) return;
 
+    const byEntity = new Map(previous.map(sensor => [sensor.entity, sensor]));
+    this._updateHouseTemperatureGroup(group, entities.map(entity => byEntity.get(entity) ?? { entity }));
+  }
+
+  _changeHouseTemperatureName(group, entity, input) {
+    const sensors = getHouseTemperatureGroups(this._config)[group] ?? [];
+    const sensor = sensors.find(entry => entry.entity === entity);
+    const name = input.value.trim();
+    input.value = name;
+    if (!sensor || (sensor.name ?? "") === name) return;
+    sensor.name = name;
+    this._updateHouseTemperatureGroup(group, sensors);
+  }
+
+  _updateHouseTemperatureGroup(group, sensors) {
     const config = { ...this._config };
-    if (entities.length) {
-      groups[group] = entities;
+    const groups = { ...config.haus_temperaturen };
+    if (sensors.length) {
+      groups[group] = sensors.map(sensor => sensor.name ? sensor : sensor.entity);
     } else {
       delete groups[group];
     }

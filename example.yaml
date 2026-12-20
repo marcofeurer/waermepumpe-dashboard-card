@@ -74,6 +74,7 @@ haus_temperaturen:
     - sensor.beispiel_thermometer_wohnzimmer_temperatur
   og:
     - sensor.beispiel_thermometer_flur_og_temperatur
-    - sensor.beispiel_thermometer_dusche_temperatur
+    - entity: sensor.beispiel_thermometer_dusche_temperatur
+      name: Dusche
   aussen:
     - sensor.beispiel_thermometer_aussen_temperatur
