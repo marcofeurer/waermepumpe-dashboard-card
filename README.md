@@ -27,6 +27,25 @@ Suche in den Feldern nach Anzeigenamen oder Entitäts-ID. Bereits gespeicherte Z
 
 Die Vorlage verwendet Betriebszustände und Sensoren von KEBA KeEnergy. Die Verbrauchs- und Tarifwerte kommen aus den unter `energie` zugeordneten Entitäten. Die Anzeige der Kosten übernimmt das Währungsformat CHF aus der Vorlage.
 
+## Haustemperaturen im Pop-up
+
+Öffne **Karte bearbeiten → Haus- und Aussentemperatur → Temperaturen Haus**. Wähle für **UG**, **EG**, **OG** und **Aussen** die gewünschten Temperatursensoren aus. Pro Gruppe lassen sich mehrere Sensoren hinzufügen, entfernen und umsortieren. Die Schaltfläche **Temperaturen Haus** zeigt die aktuellen Werte und pro belegter Gruppe einen 24-Stunden-Verlauf aus Home Assistant.
+
+Im YAML-Editor stehen dieselben Sensorlisten unter `haus_temperaturen` auf derselben Ebene wie `entitaeten`.
+
+```yaml
+haus_temperaturen:
+  ug:
+    - sensor.beispiel_thermometer_keller_temperatur
+  eg:
+    - sensor.beispiel_thermometer_wohnzimmer_temperatur
+  og:
+    - sensor.beispiel_thermometer_flur_og_temperatur
+    - sensor.beispiel_thermometer_dusche_temperatur
+  aussen:
+    - sensor.beispiel_thermometer_aussen_temperatur
+```
+
 ## Heizkreis-Temperaturen korrigieren
 
 Unter **Karte bearbeiten → Heizkreis → Temperaturkorrektur** kannst du für Vorlauf und Rücklauf je einen Offset in °C eingeben. Die Karte addiert den jeweiligen Wert zur gemessenen Temperatur und zeigt die Differenz (Δ) aus den korrigierten Werten an. Ein leeres Feld entspricht `0 °C`. Die Korrektur gilt für die Anzeige in der Karte.
@@ -54,7 +73,7 @@ heizkurve:
   auto_lock_minutes: 10
 ```
 
-- `grafana_url` blendet die Schaltfläche **Temperaturen Haus** ein. Verwende die vollständige URL eines Grafana-Dashboards, das die Einbettung in Home Assistant erlaubt.
+- `grafana_url` öffnet über **Temperaturen Haus** ein Grafana-Dashboard, solange unter `haus_temperaturen` keine Sensoren ausgewählt sind. Verwende die vollständige URL eines Dashboards, das die Einbettung in Home Assistant erlaubt.
 - `heizkurve` blendet die Schaltfläche für die separate KeEnergy-Heizkurven-Karte ein. Die Optionen werden an diese Karte weitergegeben. Setze `edit_password_hash` bei Bedarf in deiner lokalen Kartenkonfiguration.
 
 ## Fehlersuche

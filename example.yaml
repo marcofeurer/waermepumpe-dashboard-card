@@ -67,3 +67,13 @@ entitaeten:
     wintergarten_lueftung: climate.beispiel_geraete_wintergarten_lueftung
     garage_entfeuchter: humidifier.beispiel_geraete_garage_entfeuchter
     sauna_heizung: climate.beispiel_geraete_sauna_heizung
+haus_temperaturen:
+  ug:
+    - sensor.beispiel_thermometer_keller_temperatur
+  eg:
+    - sensor.beispiel_thermometer_wohnzimmer_temperatur
+  og:
+    - sensor.beispiel_thermometer_flur_og_temperatur
+    - sensor.beispiel_thermometer_dusche_temperatur
+  aussen:
+    - sensor.beispiel_thermometer_aussen_temperatur
