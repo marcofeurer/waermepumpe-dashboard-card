@@ -31,7 +31,9 @@ Die Vorlage verwendet Betriebszustände und Sensoren von KEBA KeEnergy. Die Verb
 
 Öffne **Karte bearbeiten → Haus- und Aussentemperatur → Temperaturen Haus**. Wähle für **UG**, **EG**, **OG** und **Aussen** die gewünschten Temperatursensoren aus. Pro Gruppe lassen sich mehrere Sensoren hinzufügen, entfernen und umsortieren. Die Schaltfläche **Temperaturen Haus** zeigt die aktuellen Werte und pro belegter Gruppe einen 24-Stunden-Verlauf aus Home Assistant.
 
-Im YAML-Editor stehen dieselben Sensorlisten unter `haus_temperaturen` auf derselben Ebene wie `entitaeten`.
+Unter den ausgewählten Sensoren kannst du je einen **Anzeigenamen** eingeben. Er gilt in der Messwertliste und im Verlaufsdiagramm. Ist das Feld leer, übernimmt die Karte den Namen aus Home Assistant.
+
+Im YAML-Editor stehen dieselben Sensorlisten unter `haus_temperaturen` auf derselben Ebene wie `entitaeten`. Für einen eigenen Namen verwendest du `entity` und `name`.
 
 ```yaml
 haus_temperaturen:
@@ -41,7 +43,8 @@ haus_temperaturen:
     - sensor.beispiel_thermometer_wohnzimmer_temperatur
   og:
     - sensor.beispiel_thermometer_flur_og_temperatur
-    - sensor.beispiel_thermometer_dusche_temperatur
+    - entity: sensor.beispiel_thermometer_dusche_temperatur
+      name: Dusche
   aussen:
     - sensor.beispiel_thermometer_aussen_temperatur
 ```
