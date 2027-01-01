@@ -28,6 +28,7 @@ class DashboardCard extends HTMLElement {
     for (const key of Object.keys(HEATING_OFFSET_LABELS)) {
       buttonConfig.variables[key] = getHeatingOffset(config, key);
     }
+    configureHeaderTemperatures(buttonConfig, config.entitaeten?.temperatur?.aussen_heizung);
     configureExtras(buttonConfig, config);
     this._buttonConfig = buttonConfig;
     this._configureButtonCard();
@@ -195,6 +196,37 @@ function createHouseTemperatureContent(groups) {
   };
 }
 
+function configureHeaderTemperatures(buttonConfig, heatingEntity) {
+  const { temperatur } = buttonConfig.variables.entitaeten;
+  const readings = [
+    { label: "AUSSEN", entity: temperatur.aussen, baseline: 32 },
+    { label: "HAUS", entity: temperatur.haus_mittelwert, baseline: 56 },
+  ];
+  buttonConfig.variables.header_temperatures = readings;
+  if (!heatingEntity) return;
+
+  readings[0].baseline = 26;
+  readings[1].baseline = 68;
+  readings.splice(1, 0, { label: "AUSSEN (HEIZUNG)", entity: heatingEntity, baseline: 47 });
+  buttonConfig.triggers_update.push(heatingEntity);
+
+  const fields = buttonConfig.custom_fields;
+  fields.heating_outdoor = structuredClone(fields.control_3);
+  fields.heating_outdoor.card.entity = heatingEntity;
+  const headerFields = ["control_3", "heating_outdoor", "control_4"];
+  readings.forEach(({ baseline }, index) => {
+    buttonConfig.styles.custom_fields[headerFields[index]] = [
+      { position: "absolute" },
+      { left: "71%" },
+      { top: `${(baseline - 17) / 1080 * 100}%` },
+      { width: "27%" },
+      { height: `${21 / 1080 * 100}%` },
+      { "z-index": 5 },
+      { "pointer-events": "auto" },
+    ];
+  });
+}
+
 function configureExtras(buttonConfig, config) {
   const fields = buttonConfig.custom_fields;
   const fieldStyles = buttonConfig.styles.custom_fields;
@@ -303,7 +335,7 @@ const EDITOR_GROUPS = {
   },
   temperatur: {
     label: "Haus- und Aussentemperatur",
-    fields: { haus_mittelwert: "Mittlere Haustemperatur", aussen: "Aussentemperatur" },
+    fields: { haus_mittelwert: "Mittlere Haustemperatur", aussen: "Aussentemperatur", aussen_heizung: "Aussen (Heizung)" },
   },
   thermostate: {
     label: "Thermostate und Ferienmodus",
@@ -694,7 +726,8 @@ const BUTTON_CONFIG = {
       },
       "temperatur": {
         "haus_mittelwert": "sensor.beispiel_temperatur_haus_mittelwert",
-        "aussen": "sensor.beispiel_temperatur_aussen"
+        "aussen": "sensor.beispiel_temperatur_aussen",
+        "aussen_heizung": "sensor.beispiel_temperatur_aussen_heizung"
       },
       "thermostate": {
         "ferienmodus": "input_boolean.beispiel_thermostate_ferienmodus",
@@ -788,7 +821,7 @@ const BUTTON_CONFIG = {
       "  const short=(v,n)=>String(v).length>n?String(v).slice(0,n-1)+'…':String(v);",
       "  const t=(x,y,v,size=16,color='#243C4A',weight=400,anchor='start')=>`<text x=\"${x}\" y=\"${y}\" font-size=\"${size <= 14 ? size + 1.5 : size <= 16 ? size + 1 : size}\" fill=\"${color}\" font-weight=\"${weight}\" text-anchor=\"${anchor}\">${esc(v)}</text>`;",
       "  const rect=(x,y,w,h,fill='#FFFFFF',stroke='#DCE5EB',r=18)=>`<rect x=\"${x}\" y=\"${y}\" width=\"${w}\" height=\"${h}\" rx=\"${r}\" fill=\"${fill}\" stroke=\"${stroke}\"/>`;",
-      "  const temp=id=>fmt(num(id))+' °C';",
+      "  const temp=id=>fmt(num(id))+' '+(states[id]?.attributes?.unit_of_measurement||'°C');",
       "  const unit=(id,fallback,d)=>valid(raw(id)) ? (Number.isInteger(d) ? (Number.isFinite(num(id)) ? num(id).toFixed(d) : '—') : String(raw(id)))+' '+(states[id]?.attributes?.unit_of_measurement||fallback) : '—';",
       "  const gauge=(cx,id,title,color,sub)=>{",
       "    const n=num(id), v=Number.isFinite(n)?Math.max(0,Math.min(100,n)):0, c=2*Math.PI*49;",
@@ -842,7 +875,9 @@ const BUTTON_CONFIG = {
       "    <rect width=\"1000\" height=\"1080\" rx=\"25\" fill=\"#EFF4F7\"/>",
       "    <g font-family=\"Arial, sans-serif\">`;",
       "  out+=t(26,39,'WÄRMEPUMPE',25,'#243C4A',700)+t(26,60,'Anlage · Temperaturen · Energie',12,'#738897');",
-      "  out+=t(971,32,'AUSSEN  '+temp(ids.temperatur.aussen),18,'#52768C',600,'end')+t(971,56,'HAUS  '+temp(ids.temperatur.haus_mittelwert),18,'#52768C',600,'end');",
+      "  for (const { label, entity, baseline } of variables.header_temperatures) {",
+      "    out+=t(971,baseline,label+'  '+temp(entity),18,'#52768C',600,'end');",
+      "  }",
       "  out+=rect(24,80,312,66)+t(42,101,'WÄRMEPUMPE',10,'#7A8C99',700)+t(42,128,short(textState(ids.waermepumpe.zustand),24),20,'#243C4A',600);",
       "  out+=rect(348,80,328,66,ok?'#EAF7F0':unknown?'#F7FAFC':'#FFF0F1')+`<title>${esc(alarmText)}</title>`;",
       "  out+=t(366,101,'ANLAGENSTATUS',10,alarmColor,700)+t(366,126,ok?'✓ Keine Störung':unknown?'Status unbekannt':'! '+alarm+' Meldung(en)',19,alarmColor,600);",

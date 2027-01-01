@@ -49,6 +49,8 @@ entitaeten:
   temperatur:
     haus_mittelwert: sensor.beispiel_temperatur_haus_mittelwert
     aussen: sensor.beispiel_temperatur_aussen
+    # Optionaler Messwert für die Kopfzeile
+    aussen_heizung: sensor.beispiel_temperatur_aussen_heizung
   thermostate:
     ferienmodus: input_boolean.beispiel_thermostate_ferienmodus
     bad: climate.beispiel_thermostate_bad
