@@ -27,6 +27,10 @@ Suche in den Feldern nach Anzeigenamen oder Entitäts-ID. Bereits gespeicherte Z
 
 Die Vorlage verwendet Betriebszustände und Sensoren von KEBA KeEnergy. Die Verbrauchs- und Tarifwerte kommen aus den unter `energie` zugeordneten Entitäten. Die Anzeige der Kosten übernimmt das Währungsformat CHF aus der Vorlage.
 
+Unter **Haus- und Aussentemperatur → Aussen (Heizung)** kannst du den
+Aussentemperatursensor deines Heizungsreglers für die Kopfzeile auswählen.
+Im YAML-Editor findest du das Feld unter `entitaeten.temperatur.aussen_heizung`.
+
 ## Haustemperaturen im Pop-up
 
 Öffne **Karte bearbeiten → Haus- und Aussentemperatur → Temperaturen Haus**. Wähle für **UG**, **EG**, **OG** und **Aussen** die gewünschten Temperatursensoren aus. Pro Gruppe lassen sich mehrere Sensoren hinzufügen, entfernen und umsortieren. Die Schaltfläche **Temperaturen Haus** zeigt die aktuellen Werte und pro belegter Gruppe einen 24-Stunden-Verlauf aus Home Assistant.
